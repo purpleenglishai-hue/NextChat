@@ -3,6 +3,8 @@ import { Mask } from "../store/mask";
 import { type BuiltinMask } from "./typing";
 export { type BuiltinMask } from "./typing";
 
+import { VI_MASKS } from "./vi";
+
 export const BUILTIN_MASK_ID = 100000;
 
 export const BUILTIN_MASK_STORE = {
@@ -21,8 +23,13 @@ export const BUILTIN_MASK_STORE = {
 
 export const BUILTIN_MASKS: BuiltinMask[] = [];
 
+// Nạp ưu tiên danh sách Chuyên gia AI tiếng Việt
+VI_MASKS.forEach((m) => {
+  BUILTIN_MASKS.push(BUILTIN_MASK_STORE.add(m));
+});
+
 if (typeof window != "undefined") {
-  // run in browser skip in next server
+  // Nạp thêm các mask từ file json (nếu có)
   fetch("/masks.json")
     .then((res) => res.json())
     .catch((error) => {
