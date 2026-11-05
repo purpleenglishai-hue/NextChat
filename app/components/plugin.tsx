@@ -14,7 +14,6 @@ import CloseIcon from "../icons/close.svg";
 import DeleteIcon from "../icons/delete.svg";
 import ConfirmIcon from "../icons/confirm.svg";
 import ReloadIcon from "../icons/reload.svg";
-import GithubIcon from "../icons/github.svg";
 
 import { Plugin, usePluginStore, FunctionToolService } from "../store/plugin";
 import {
@@ -39,7 +38,6 @@ export function PluginPage() {
   const [searchText, setSearchText] = useState("");
   const plugins = searchText.length > 0 ? searchPlugins : allPlugins;
 
-  // refactored already, now it accurate
   const onSearch = (text: string) => {
     setSearchText(text);
     if (text.length > 0) {
@@ -129,12 +127,11 @@ export function PluginPage() {
             </div>
           </div>
           <div className="window-action-button">
-              <IconButton
-                icon={<CloseIcon />}
-                bordered
-                onClick={() => navigate(-1)}
-              />
-            </div>
+            <IconButton
+              icon={<CloseIcon />}
+              bordered
+              onClick={() => navigate(-1)}
+            />
           </div>
         </div>
 
@@ -168,17 +165,10 @@ export function PluginPage() {
                   margin: "60px auto",
                   alignItems: "center",
                   justifyContent: "center",
+                  color: "#666",
                 }}
               >
                 {Locale.Plugin.Page.Find}
-                <a
-                  href={PLUGINS_REPO_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ marginLeft: 16 }}
-                >
-                  <IconButton icon={<GithubIcon />} bordered />
-                </a>
               </div>
             )}
             {plugins.map((m) => (
