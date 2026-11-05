@@ -1,5 +1,4 @@
 import { Mask } from "../store/mask";
-
 import { type BuiltinMask } from "./typing";
 export { type BuiltinMask } from "./typing";
 
@@ -23,23 +22,7 @@ export const BUILTIN_MASK_STORE = {
 
 export const BUILTIN_MASKS: BuiltinMask[] = [];
 
-// Nạp ưu tiên danh sách Chuyên gia AI tiếng Việt
+// Chỉ nạp độc quyền danh sách Chuyên gia AI tiếng Việt của SinhHAI, loại bỏ hoàn toàn rác mặc định
 VI_MASKS.forEach((m) => {
   BUILTIN_MASKS.push(BUILTIN_MASK_STORE.add(m));
 });
-
-if (typeof window != "undefined") {
-  // Nạp thêm các mask từ file json (nếu có)
-  fetch("/masks.json")
-    .then((res) => res.json())
-    .catch((error) => {
-      console.error("[Fetch] failed to fetch masks", error);
-      return { cn: [], tw: [], en: [] };
-    })
-    .then((masks) => {
-      const { cn = [], tw = [], en = [] } = masks;
-      return [...cn, ...tw, ...en].map((m) => {
-        BUILTIN_MASKS.push(BUILTIN_MASK_STORE.add(m));
-      });
-    });
-}
