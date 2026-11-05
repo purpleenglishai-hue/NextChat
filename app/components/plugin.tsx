@@ -128,18 +128,7 @@ export function PluginPage() {
               {Locale.Plugin.Page.SubTitle(plugins.length)}
             </div>
           </div>
-
-          <div className="window-actions">
-            <div className="window-action-button">
-              <a
-                href={PLUGINS_REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <IconButton icon={<GithubIcon />} bordered />
-              </a>
-            </div>
-            <div className="window-action-button">
+          <div className="window-action-button">
               <IconButton
                 icon={<CloseIcon />}
                 bordered
