@@ -14,11 +14,20 @@ const OPENROUTER_MODEL_MAP: Record<string, string> = {
   "gpt-4.1-nano": "openai/gpt-4.1-nano",
   "gpt-4o-mini": "openai/gpt-4o-mini",
   "gpt-3.5-turbo": "openai/gpt-4o-mini",
-  "gemini-2.5-flash": "google/gemini-2.5-flash",
-  "gemini-2.0-flash-lite-preview-02-05": "google/gemini-2.5-flash",
-  "gemini-1.5-flash-8b-latest": "google/gemini-2.5-flash",
-  "claude-3-5-haiku-latest": "anthropic/claude-3.5-haiku",
+  "gemini-2.5-flash": "google/gemini-3.8-flash",
+  "gemini-2.0-flash-lite-preview-02-05": "google/gemini-3.8-flash",
+  "gemini-1.5-flash-8b-latest": "google/gemini-3.8-flash",
+  "gemini-3.8-flash": "google/gemini-3.8-flash",
+  "gemini-4-hydrogen": "google/gemini-4-hydrogen",
+  "gemini-3-flash-preview": "google/gemini-3-flash-preview",
+  "claude-3-5-haiku-latest": "anthropic/claude-haiku-5.5",
+  "claude-opus-5.5": "anthropic/claude-opus-5.5",
+  "claude-sonnet-5.5": "anthropic/claude-sonnet-5.5",
+  "claude-haiku-5.5": "anthropic/claude-haiku-5.5",
   "deepseek-chat": "deepseek/deepseek-chat",
+  "deepseek-v4.1-flash-1214": "deepseek/deepseek-v4.1-flash-1214",
+  "deepseek-v4.1-flash-1017": "deepseek/deepseek-v4.1-flash-1017",
+  "deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
 };
 
 function normalizeBaseUrl(url: string) {
@@ -83,8 +92,9 @@ export async function requestOpenai(req: NextRequest) {
 
   // Nếu đang dùng freeKey (không có paidKey) và model chưa phải :free, ép về openrouter/free
   if (useOpenRouter && useFreeTier && !paidKey && parsedBody && !isFreeModel) {
-    parsedBody.model =
-      (process.env.OPENROUTER_FREE_MODEL || DEFAULT_OPENROUTER_FREE_MODEL).trim();
+    parsedBody.model = (
+      process.env.OPENROUTER_FREE_MODEL || DEFAULT_OPENROUTER_FREE_MODEL
+    ).trim();
     rawBodyText = JSON.stringify(parsedBody);
   }
 
@@ -195,7 +205,11 @@ export async function requestOpenai(req: NextRequest) {
   };
 
   // #1815 try to refuse gpt4 request (bỏ qua khi đang ép fallback openrouter/free)
-  if (serverConfig.customModels && rawBodyText && !(useOpenRouter && useFreeTier && !paidKey)) {
+  if (
+    serverConfig.customModels &&
+    rawBodyText &&
+    !(useOpenRouter && useFreeTier && !paidKey)
+  ) {
     try {
       const jsonBody = JSON.parse(rawBodyText) as { model?: string };
 
