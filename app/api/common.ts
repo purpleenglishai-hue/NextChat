@@ -6,6 +6,7 @@ import { getModelProvider, isModelNotavailableInServer } from "../utils/model";
 
 const serverConfig = getServerSideConfig();
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_OPENROUTER_FREE_MODEL = "openrouter/free";
 
 function normalizeBaseUrl(url: string) {
   let normalized = url.trim();
@@ -28,28 +29,41 @@ export async function requestOpenai(req: NextRequest) {
   const hasOpenRouterConfig = Boolean(freeKey || paidKey);
 
   let rawBodyText: string | null = null;
+  let parsedBody: Record<string, unknown> | null = null;
   let requestedModel = "";
+
   if (req.body) {
     try {
       rawBodyText = await req.text();
-      const parsed = JSON.parse(rawBodyText) as { model?: string };
-      requestedModel = (parsed?.model || "").trim();
+      parsedBody = JSON.parse(rawBodyText) as Record<string, unknown>;
+      requestedModel =
+        typeof parsedBody?.model === "string" ? parsedBody.model.trim() : "";
     } catch {
       // Giữ nguyên rawBodyText nếu không phải JSON
     }
   }
 
   const tierHeader = (req.headers.get("x-ai-tier") || "").trim().toLowerCase();
-  const isFreeRequest =
-    tierHeader === "free" ||
+  const isFreeModel =
     requestedModel.endsWith(":free") ||
-    requestedModel === "openrouter/free";
+    requestedModel === DEFAULT_OPENROUTER_FREE_MODEL;
+  const isFreeRequest = tierHeader === "free" || isFreeModel;
 
-  const selectedOpenRouterKey = isFreeRequest
+  // Khi chưa có paidKey, ép dùng freeKey để tránh rơi vào 403 key limit $0
+  const useFreeTier = isFreeRequest || !paidKey;
+  const selectedOpenRouterKey = useFreeTier
     ? freeKey || paidKey
     : paidKey || freeKey;
 
-  const useOpenRouter = !isAzure && hasOpenRouterConfig && Boolean(selectedOpenRouterKey);
+  const useOpenRouter =
+    !isAzure && hasOpenRouterConfig && Boolean(selectedOpenRouterKey);
+
+  // Nếu đang dùng freeKey (không có paidKey) và model chưa phải :free, ép về openrouter/free
+  if (useOpenRouter && useFreeTier && !paidKey && parsedBody && !isFreeModel) {
+    parsedBody.model =
+      (process.env.OPENROUTER_FREE_MODEL || DEFAULT_OPENROUTER_FREE_MODEL).trim();
+    rawBodyText = JSON.stringify(parsedBody);
+  }
 
   var authValue,
     authHeaderName = "";
@@ -85,7 +99,10 @@ export async function requestOpenai(req: NextRequest) {
 
   console.log("[Proxy] ", path);
   console.log("[Base Url]", baseUrl);
-  console.log("[Provider Tier]", useOpenRouter ? (isFreeRequest ? "openrouter-free" : "openrouter-paid") : "legacy");
+  console.log(
+    "[Provider Tier]",
+    useOpenRouter ? (useFreeTier ? "openrouter-free" : "openrouter-paid") : "legacy",
+  );
 
   const timeoutId = setTimeout(
     () => {
@@ -154,8 +171,8 @@ export async function requestOpenai(req: NextRequest) {
     signal: controller.signal,
   };
 
-  // #1815 try to refuse gpt4 request
-  if (serverConfig.customModels && rawBodyText) {
+  // #1815 try to refuse gpt4 request (bỏ qua khi đang ép fallback openrouter/free)
+  if (serverConfig.customModels && rawBodyText && !(useOpenRouter && useFreeTier && !paidKey)) {
     try {
       const jsonBody = JSON.parse(rawBodyText) as { model?: string };
 
