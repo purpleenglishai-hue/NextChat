@@ -5,11 +5,51 @@ import { cloudflareAIGatewayUrl } from "../utils/cloudflare";
 import { getModelProvider, isModelNotavailableInServer } from "../utils/model";
 
 const serverConfig = getServerSideConfig();
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+
+function normalizeBaseUrl(url: string) {
+  let normalized = url.trim();
+  if (!normalized.startsWith("http")) {
+    normalized = `https://${normalized}`;
+  }
+  if (normalized.endsWith("/")) {
+    normalized = normalized.slice(0, -1);
+  }
+  return normalized;
+}
 
 export async function requestOpenai(req: NextRequest) {
   const controller = new AbortController();
 
   const isAzure = req.nextUrl.pathname.includes("azure/deployments");
+
+  const freeKey = (process.env.OPENROUTER_FREE_API_KEY || "").trim();
+  const paidKey = (process.env.OPENROUTER_PAID_API_KEY || "").trim();
+  const hasOpenRouterConfig = Boolean(freeKey || paidKey);
+
+  let rawBodyText: string | null = null;
+  let requestedModel = "";
+  if (req.body) {
+    try {
+      rawBodyText = await req.text();
+      const parsed = JSON.parse(rawBodyText) as { model?: string };
+      requestedModel = (parsed?.model || "").trim();
+    } catch {
+      // Giữ nguyên rawBodyText nếu không phải JSON
+    }
+  }
+
+  const tierHeader = (req.headers.get("x-ai-tier") || "").trim().toLowerCase();
+  const isFreeRequest =
+    tierHeader === "free" ||
+    requestedModel.endsWith(":free") ||
+    requestedModel === "openrouter/free";
+
+  const selectedOpenRouterKey = isFreeRequest
+    ? freeKey || paidKey
+    : paidKey || freeKey;
+
+  const useOpenRouter = !isAzure && hasOpenRouterConfig && Boolean(selectedOpenRouterKey);
 
   var authValue,
     authHeaderName = "";
@@ -22,26 +62,30 @@ export async function requestOpenai(req: NextRequest) {
         .trim() ?? "";
 
     authHeaderName = "api-key";
+  } else if (useOpenRouter) {
+    authValue = `Bearer ${selectedOpenRouterKey}`;
+    authHeaderName = "Authorization";
   } else {
     authValue = req.headers.get("Authorization") ?? "";
     authHeaderName = "Authorization";
   }
 
   let path = `${req.nextUrl.pathname}`.replaceAll("/api/openai/", "");
-
-  let baseUrl =
-    (isAzure ? serverConfig.azureUrl : serverConfig.baseUrl) || OPENAI_BASE_URL;
-
-  if (!baseUrl.startsWith("http")) {
-    baseUrl = `https://${baseUrl}`;
+  if (useOpenRouter && path.startsWith("v1/")) {
+    path = path.slice(3);
   }
 
-  if (baseUrl.endsWith("/")) {
-    baseUrl = baseUrl.slice(0, -1);
-  }
+  let baseUrl = isAzure
+    ? serverConfig.azureUrl || OPENAI_BASE_URL
+    : useOpenRouter
+      ? process.env.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL
+      : serverConfig.baseUrl || OPENAI_BASE_URL;
+
+  baseUrl = normalizeBaseUrl(baseUrl);
 
   console.log("[Proxy] ", path);
   console.log("[Base Url]", baseUrl);
+  console.log("[Provider Tier]", useOpenRouter ? (isFreeRequest ? "openrouter-free" : "openrouter-paid") : "legacy");
 
   const timeoutId = setTimeout(
     () => {
@@ -60,9 +104,6 @@ export async function requestOpenai(req: NextRequest) {
       "",
     )}?api-version=${azureApiVersion}`;
 
-    // Forward compatibility:
-    // if display_name(deployment_name) not set, and '{deploy-id}' in AZURE_URL
-    // then using default '{deploy-id}'
     if (serverConfig.customModels && serverConfig.azureUrl) {
       const modelName = path.split("/")[1];
       let realDeployName = "";
@@ -95,12 +136,17 @@ export async function requestOpenai(req: NextRequest) {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
       [authHeaderName]: authValue,
-      ...(serverConfig.openaiOrgId && {
-        "OpenAI-Organization": serverConfig.openaiOrgId,
-      }),
+      ...(useOpenRouter
+        ? {
+            "HTTP-Referer": "https://sinhhai.com",
+            "X-Title": "sinhHAI AI Assistant",
+          }
+        : serverConfig.openaiOrgId && {
+            "OpenAI-Organization": serverConfig.openaiOrgId,
+          }),
     },
     method: req.method,
-    body: req.body,
+    body: rawBodyText ?? req.body,
     // to fix #2485: https://stackoverflow.com/questions/55920957/cloudflare-worker-typeerror-one-time-use-body
     redirect: "manual",
     // @ts-ignore
@@ -109,14 +155,10 @@ export async function requestOpenai(req: NextRequest) {
   };
 
   // #1815 try to refuse gpt4 request
-  if (serverConfig.customModels && req.body) {
+  if (serverConfig.customModels && rawBodyText) {
     try {
-      const clonedBody = await req.text();
-      fetchOptions.body = clonedBody;
+      const jsonBody = JSON.parse(rawBodyText) as { model?: string };
 
-      const jsonBody = JSON.parse(clonedBody) as { model?: string };
-
-      // not undefined and is false
       if (
         isModelNotavailableInServer(
           serverConfig.customModels,
@@ -124,7 +166,7 @@ export async function requestOpenai(req: NextRequest) {
           [
             ServiceProvider.OpenAI,
             ServiceProvider.Azure,
-            jsonBody?.model as string, // support provider-unspecified model
+            jsonBody?.model as string,
           ],
         )
       ) {
@@ -146,33 +188,22 @@ export async function requestOpenai(req: NextRequest) {
   try {
     const res = await fetch(fetchUrl, fetchOptions);
 
-    // Extract the OpenAI-Organization header from the response
     const openaiOrganizationHeader = res.headers.get("OpenAI-Organization");
 
-    // Check if serverConfig.openaiOrgId is defined and not an empty string
     if (serverConfig.openaiOrgId && serverConfig.openaiOrgId.trim() !== "") {
-      // If openaiOrganizationHeader is present, log it; otherwise, log that the header is not present
       console.log("[Org ID]", openaiOrganizationHeader);
     } else {
       console.log("[Org ID] is not set up.");
     }
 
-    // to prevent browser prompt for credentials
     const newHeaders = new Headers(res.headers);
     newHeaders.delete("www-authenticate");
-    // to disable nginx buffering
     newHeaders.set("X-Accel-Buffering", "no");
 
-    // Conditionally delete the OpenAI-Organization header from the response if [Org ID] is undefined or empty (not setup in ENV)
-    // Also, this is to prevent the header from being sent to the client
     if (!serverConfig.openaiOrgId || serverConfig.openaiOrgId.trim() === "") {
       newHeaders.delete("OpenAI-Organization");
     }
 
-    // The latest version of the OpenAI API forced the content-encoding to be "br" in json response
-    // So if the streaming is disabled, we need to remove the content-encoding header
-    // Because Vercel uses gzip to compress the response, if we don't remove the content-encoding header
-    // The browser will try to decode the response with brotli and fail
     newHeaders.delete("content-encoding");
 
     return new Response(res.body, {
