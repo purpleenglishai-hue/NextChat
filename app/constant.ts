@@ -198,7 +198,8 @@ export const Google = {
 
 export const Baidu = {
   ExampleEndpoint: BAIDU_BASE_URL,
-  ChatPath: (modelName: string) => `rpc/2.0/ai_custom/v1/wenxinworkshop/chat/${modelName}`,
+  ChatPath: (modelName: string) =>
+    `rpc/2.0/ai_custom/v1/wenxinworkshop/chat/${modelName}`,
 };
 
 export const ByteDance = {
@@ -208,7 +209,12 @@ export const ByteDance = {
 
 export const Alibaba = {
   ExampleEndpoint: ALIBABA_BASE_URL,
-  ChatPath: () => `v1/services/aigc/text-generation/generation`,
+  ChatPath: (modelName: string) => {
+    if (modelName.includes("vl") || modelName.includes("omni")) {
+      return "v1/services/aigc/multimodal-generation/generation";
+    }
+    return "v1/services/aigc/text-generation/generation";
+  },
 };
 
 export const Tencent = {
@@ -416,7 +422,12 @@ export const DEFAULT_MODELS = [
     name,
     available: true,
     sorted: seq++,
-    provider: { id: "baidu", providerName: "Baidu", providerType: "baidu", sorted: 5 },
+    provider: {
+      id: "baidu",
+      providerName: "Baidu",
+      providerType: "baidu",
+      sorted: 5,
+    },
   })),
   ...bytedanceModels.map((name) => ({
     name,
@@ -477,7 +488,12 @@ export const DEFAULT_MODELS = [
     name,
     available: true,
     sorted: seq++,
-    provider: { id: "xai", providerName: "XAI", providerType: "xai", sorted: 11 },
+    provider: {
+      id: "xai",
+      providerName: "XAI",
+      providerType: "xai",
+      sorted: 11,
+    },
   })),
   ...chatglmModels.map((name) => ({
     name,
