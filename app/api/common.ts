@@ -8,6 +8,19 @@ const serverConfig = getServerSideConfig();
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_OPENROUTER_FREE_MODEL = "openrouter/free";
 
+const OPENROUTER_MODEL_MAP: Record<string, string> = {
+  "gpt-4.1": "openai/gpt-4.1",
+  "gpt-4.1-mini": "openai/gpt-4.1-mini",
+  "gpt-4.1-nano": "openai/gpt-4.1-nano",
+  "gpt-4o-mini": "openai/gpt-4o-mini",
+  "gpt-3.5-turbo": "openai/gpt-4o-mini",
+  "gemini-2.5-flash": "google/gemini-2.5-flash",
+  "gemini-2.0-flash-lite-preview-02-05": "google/gemini-2.5-flash",
+  "gemini-1.5-flash-8b-latest": "google/gemini-2.5-flash",
+  "claude-3-5-haiku-latest": "anthropic/claude-3.5-haiku",
+  "deepseek-chat": "deepseek/deepseek-chat",
+};
+
 function normalizeBaseUrl(url: string) {
   let normalized = url.trim();
   if (!normalized.startsWith("http")) {
@@ -57,6 +70,16 @@ export async function requestOpenai(req: NextRequest) {
 
   const useOpenRouter =
     !isAzure && hasOpenRouterConfig && Boolean(selectedOpenRouterKey);
+
+  // Chuẩn hóa tên model cũ sang định dạng OpenRouter khi chạy nhánh Paid
+  if (useOpenRouter && !useFreeTier && parsedBody && requestedModel) {
+    const mappedModel = OPENROUTER_MODEL_MAP[requestedModel];
+    if (mappedModel) {
+      parsedBody.model = mappedModel;
+      requestedModel = mappedModel;
+      rawBodyText = JSON.stringify(parsedBody);
+    }
+  }
 
   // Nếu đang dùng freeKey (không có paidKey) và model chưa phải :free, ép về openrouter/free
   if (useOpenRouter && useFreeTier && !paidKey && parsedBody && !isFreeModel) {
